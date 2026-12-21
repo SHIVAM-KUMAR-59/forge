@@ -1,20 +1,49 @@
-import { handleCommands } from "./cli/commands.js"
-import { readInput } from "./cli/input.js"
-import { displayAppInfo } from "./cli/ui.js"
+import { handleCommands } from './cli/commands.js'
+import { ReadInput } from './cli/input.js'
+import { displayAppInfo, displayCtrlCMessage } from './cli/ui.js'
 
 export const start = async () => {
-    displayAppInfo()
+  displayAppInfo()
 
-    while (true) {
-        const input = await readInput()
-        if (!input) {
-            break;
-        }
+  let running = true
+  const readInput = new ReadInput()
 
-        if (input.startsWith('/')) {
-            handleCommands(input)
-        } else {
-            console.log("input is a text")
+  if (readInput === null) {
+    running = false
+  }
+
+  process.once('SIGINT', () => {
+    displayCtrlCMessage()
+    running = false
+    // readInput.closeInput()
+  })
+
+  try {
+    while (running) {
+      const input = await readInput.readInput()
+
+      if (input === null) {
+        running = false
+        break
+      }
+
+      if (input === '') {
+        continue
+      }
+
+      if (input.startsWith('/')) {
+        const result = handleCommands(input)
+
+        if (result === 'exit') {
+          running = false
+          break
         }
+      } else {
+        console.log('Input is normal text:', input)
+        console.log()
+      }
     }
+  } finally {
+    readInput.closeInput()
+  }
 }

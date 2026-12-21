@@ -1,4 +1,4 @@
-import { displayMutedMessage, displayNormalMessage, displayPrimaryMessage } from "./ui.js";
+import { displayExitMessage, displayMutedMessage, displayNormalMessage, displayPrimaryMessage } from "./ui.js";
 
 const commandList = [
     {
@@ -15,27 +15,43 @@ const commandList = [
     }
 ]
 
-export const handleCommands = (command: string) => {
+export const handleCommands = (command: string): string => {
     switch (command) {
         case '/version':
-            versionCommand();
-            break;
+            return versionCommand();
         case '/help':
-            helpCommand();
-            break;
+            return helpCommand();
+        case '/exit':
+            return exitCommand()
         default:
-            break;
+            return unknownCommand()
     }
 }
 
-const versionCommand = () => {
+const versionCommand = (): string => {
     displayNormalMessage('Current working version: v1.0.0')
+    console.log()
+    return "continue"
 }
 
-const helpCommand = () => {
+const helpCommand = (): string => {
     displayNormalMessage("\nHere are all the commands available:")
     for (let commands of commandList) {
         displayPrimaryMessage(`\n${commands.name}`)
         displayMutedMessage(commands.description)
     }
+    console.log()
+    return "continue"
+}
+
+const exitCommand = (): string => {
+    displayExitMessage()
+    console.log()
+    return "exit"
+}
+
+const unknownCommand = (): string => {
+    displayNormalMessage("No such command found, use /help to look for available commands.");
+    console.log()
+    return "continue"
 }

@@ -1,32 +1,30 @@
 import * as readline from 'node:readline/promises'
 import { stdin as input, stdout as output } from 'node:process'
-import { displayCtrlCMessage, displayExitMessage } from './ui.js'
 
-export const readInput = async (): Promise<string | undefined> => {
-  const rl = readline.createInterface({ input, output })
+export class ReadInput {
+  constructor(
+    private readonly rl = readline.createInterface({ input, output }),
+  ) {}
 
-  rl.on('SIGINT', () => {
-    displayCtrlCMessage()
-    rl.close()
-  })
+  readInput = async (): Promise<string | null> => {
+    try {
+      const answer = await this.rl.question('> ')
 
-  try {
-    const answer = await rl.question('> ')
+      return answer.trim()
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'ABORT_ERR'
+      ) {
+        return null
+      }
 
-    // Exit condition
-    if (answer.trim().toLowerCase() === 'exit') {
-      displayExitMessage()
-      return
+      throw error
     }
+  }
 
-    // ignore empty input
-    if (answer.trim() === '') {
-      return
-    }
-
-    return answer.trim()
-  } finally {
-    // Always close the interface so the process can exit cleanly
-    rl.close()
+  closeInput = () => {
+    this.rl.close()
   }
 }
