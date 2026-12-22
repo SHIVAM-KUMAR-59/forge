@@ -15,6 +15,8 @@ import {
 } from 'groq-sdk'
 import { LLMError, type LLMErrorCode } from '../errors/llm.errors.js'
 import { tools } from '../tools/registry.js'
+import { executeToolCall } from '../tools/executor.js'
+import type { ChatCompletionMessageParam } from 'groq-sdk/resources/chat/completions.mjs'
 
 const classifyGroqError = (error: unknown): LLMError => {
   let code: LLMErrorCode = 'UNKNOWN'
@@ -57,32 +59,58 @@ const classifyGroqError = (error: unknown): LLMError => {
 
 export const generateResponse = async (userPrompt: string): Promise<string> => {
   try {
-    const response = await GROQ.chat.completions.create({
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
-      ],
-      model: GROQ_AI_MODEL_NAME,
-      tools: tools,
-      tool_choice: 'auto',
-    })
+    const messages: ChatCompletionMessageParam[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: userPrompt },
+    ]
 
-    const content = response.choices[0]?.message?.content
-    const toolCalls = response.choices[0]?.message?.tool_calls
+    while (true) {
+      const response = await GROQ.chat.completions.create({
+        messages,
+        model: GROQ_AI_MODEL_NAME,
+        tools,
+        tool_choice: 'auto',
+      })
 
-    if (toolCalls?.length) {
-      console.log(toolCalls)
-      return 'Tool call received.'
+      const message = response.choices[0]?.message
+
+      if (!message) {
+        throw new LLMError(
+          'EMPTY_RESPONSE',
+          'The model returned an empty response.',
+        )
+      }
+
+      const toolCalls = message.tool_calls
+
+      // No tool calls: the assistant has produced its final response.
+      if (!toolCalls?.length) {
+        if (!message.content) {
+          throw new LLMError(
+            'EMPTY_RESPONSE',
+            'The model returned an empty response.',
+          )
+        }
+
+        return message.content
+      }
+
+      // Preserve the assistant's tool-call request in conversation history.
+      messages.push(message)
+
+      // Execute each requested tool and append its result.
+      for (const toolCall of toolCalls) {
+        const toolCallResult = await executeToolCall(toolCall)
+
+        messages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: toolCallResult,
+        })
+      }
+
+      // Continue so Groq can process the tool results.
     }
-
-    if (!content) {
-      throw new LLMError(
-        'EMPTY_RESPONSE',
-        'The model returned an empty response.',
-      )
-    }
-
-    return content
   } catch (error) {
     if (error instanceof LLMError) {
       throw error
