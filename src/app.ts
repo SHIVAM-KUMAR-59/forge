@@ -1,8 +1,10 @@
 import { handleCommands } from './cli/commands.js'
 import { ReadInput } from './cli/input.js'
 import { displayAppInfo, displayCtrlCMessage } from './cli/ui.js'
+import { validateEnvironment } from './config/env.js'
 
 export const start = async () => {
+  validateEnvironment()
   displayAppInfo()
 
   let running = true
