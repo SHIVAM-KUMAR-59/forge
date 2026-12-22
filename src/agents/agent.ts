@@ -4,64 +4,76 @@ import { executeToolCall } from '../tools/executor.js'
 import { generateResponse } from '../services/llm.service.js'
 import { LLMError } from '../errors/llm.errors.js'
 import type { ChatCompletionMessageParam } from 'groq-sdk/resources/chat/completions.mjs'
+import type { AgentExecutionResult, AgentExecutionState } from './agent.type.js'
 
 const MAX_TOOL_CALL_ROUNDS = 10
 
-export const runAgent = async (userPrompt: string): Promise<string> => {
+export const runAgent = async (userPrompt: string): Promise<AgentExecutionResult> => {
+  let agentExecutionState: AgentExecutionState = {
+    status: 'running',
+    totalToolCallRounds: 0,
+    totalToolCalls: 0,
+    errors: [],
+  }
+
   const messages: ChatCompletionMessageParam[] = [
     { role: 'system', content: SYSTEM_PROMPT },
     { role: 'user', content: userPrompt },
   ]
+  try {
+    while (true) {
+      const message = await generateResponse(messages, tools)
 
-  let totalToolCallRounds = 0
+      const toolCalls = message.tool_calls
 
-  while (true) {
-    const message = await generateResponse(messages, tools)
+      // No tool calls: the assistant has produced its final response.
+      if (!toolCalls?.length) {
+        if (!message.content) {
+          throw new LLMError(
+            'EMPTY_RESPONSE',
+            'The model returned an empty response.',
+          )
+        }
 
-    const toolCalls = message.tool_calls
+        agentExecutionState.status = 'completed'
+        return {response: message.content, state: agentExecutionState}
+      }
 
-    // No tool calls: the assistant has produced its final response.
-    if (!toolCalls?.length) {
-      if (!message.content) {
-        throw new LLMError(
-          'EMPTY_RESPONSE',
-          'The model returned an empty response.',
+      // Prevent unlimited tool-call rounds.
+      if (agentExecutionState.totalToolCallRounds >= MAX_TOOL_CALL_ROUNDS) {
+        throw new Error(
+          'Maximum tool-call rounds reached. Stopping further tool execution.',
         )
       }
 
-      return message.content
-    }
+      agentExecutionState.totalToolCallRounds++
 
-    // Prevent unlimited tool-call rounds.
-    if (totalToolCallRounds >= MAX_TOOL_CALL_ROUNDS) {
-      throw new Error(
-        'Maximum tool-call rounds reached. Stopping further tool execution.',
-      )
-    }
+      // Preserve the assistant's tool-call request.
+      messages.push(message)
 
-    totalToolCallRounds++
+      // Execute requested tools and append their results.
+      for (const toolCall of toolCalls) {
+        let toolCallResult: string
+        agentExecutionState.totalToolCalls++
+        try {
+          toolCallResult = await executeToolCall(toolCall)
+        } catch (error) {
+          toolCallResult =
+            error instanceof Error
+              ? `Tool execution failed: ${error.message}`
+              : 'Tool execution failed due to an unknown error.'
+          agentExecutionState.errors.push(toolCallResult)
+        }
 
-    // Preserve the assistant's tool-call request.
-    messages.push(message)
-
-    // Execute requested tools and append their results.
-    for (const toolCall of toolCalls) {
-      let toolCallResult: string
-
-      try {
-        toolCallResult = await executeToolCall(toolCall)
-      } catch (error) {
-        toolCallResult =
-          error instanceof Error
-            ? `Tool execution failed: ${error.message}`
-            : 'Tool execution failed due to an unknown error.'
+        messages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: toolCallResult,
+        })
       }
-
-      messages.push({
-        role: 'tool',
-        tool_call_id: toolCall.id,
-        content: toolCallResult,
-      })
     }
+  } catch (err) {
+    agentExecutionState.status = 'failed'
+    throw err
   }
 }
