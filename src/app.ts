@@ -6,14 +6,26 @@ import {
   displayErrorMessage,
   displayMutedMessage,
   displayNormalMessage,
+  displayWarningMessage,
 } from './cli/ui.js'
 import { validateEnvironment } from './config/env.js'
 import { LLMError } from './errors/llm.errors.js'
 import { runAgent } from './agents/agent.js'
+import { getRepositoryRoot } from './repository/repository.js'
+import { setRepositoryRoot } from './repository/context.js'
 
 export const start = async () => {
   validateEnvironment()
   displayAppInfo()
+
+  const repoRoot = await getRepositoryRoot()
+  setRepositoryRoot(repoRoot)
+
+  if (repoRoot) {
+    displayMutedMessage(`Current working root: ${repoRoot}`)
+  } else {
+    displayWarningMessage('Repository root not found.')
+  }
 
   let running = true
   const readInput = new ReadInput()
@@ -49,7 +61,7 @@ export const start = async () => {
           const result = await runAgent(input)
           displayNormalMessage(result.response)
           displayMutedMessage(
-            `Execution: ${result.state.totalToolCallRounds} rounds, ${result.state.totalToolCalls} tool calls, ${result.state.errors.length} errors`,
+            `Execution: ${(result.state.duration / 1000).toFixed(2)}s ${result.state.totalToolCallRounds} rounds, ${result.state.totalToolCalls} tool calls, ${result.state.errors.length} errors.`,
           )
           console.log()
         } catch (err) {

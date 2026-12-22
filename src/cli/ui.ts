@@ -15,9 +15,6 @@ export const displayAppInfo = () => {
 ==============================
 ${reset}`)
   console.log(`${appDescription}\n`)
-  console.log(
-    `\n${grey}Currently working directory: ${cyan}${process.cwd()}${reset}`,
-  )
 }
 
 export const displayExitMessage = () => {

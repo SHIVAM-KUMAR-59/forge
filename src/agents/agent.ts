@@ -8,12 +8,16 @@ import type { AgentExecutionResult, AgentExecutionState } from './agent.type.js'
 
 const MAX_TOOL_CALL_ROUNDS = 10
 
-export const runAgent = async (userPrompt: string): Promise<AgentExecutionResult> => {
+export const runAgent = async (
+  userPrompt: string,
+): Promise<AgentExecutionResult> => {
+  const startedAt = Date.now()
   let agentExecutionState: AgentExecutionState = {
     status: 'running',
     totalToolCallRounds: 0,
     totalToolCalls: 0,
     errors: [],
+    duration: 0,
   }
 
   const messages: ChatCompletionMessageParam[] = [
@@ -36,7 +40,8 @@ export const runAgent = async (userPrompt: string): Promise<AgentExecutionResult
         }
 
         agentExecutionState.status = 'completed'
-        return {response: message.content, state: agentExecutionState}
+        agentExecutionState.duration = Date.now() - startedAt
+        return { response: message.content, state: agentExecutionState }
       }
 
       // Prevent unlimited tool-call rounds.
@@ -74,6 +79,7 @@ export const runAgent = async (userPrompt: string): Promise<AgentExecutionResult
     }
   } catch (err) {
     agentExecutionState.status = 'failed'
+    agentExecutionState.duration = Date.now() - startedAt
     throw err
   }
 }
