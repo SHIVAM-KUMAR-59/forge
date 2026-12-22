@@ -1,6 +1,5 @@
 import { GROQ_AI_MODEL_NAME } from '../config/env.js'
 import { GROQ } from '../config/llm.js'
-import { SYSTEM_PROMPT } from '../prompts/system.js'
 import {
   APIError,
   APIConnectionError,
@@ -14,11 +13,11 @@ import {
   InternalServerError,
 } from 'groq-sdk'
 import { LLMError, type LLMErrorCode } from '../errors/llm.errors.js'
-import { tools } from '../tools/registry.js'
-import { executeToolCall } from '../tools/executor.js'
-import type { ChatCompletionMessageParam } from 'groq-sdk/resources/chat/completions.mjs'
-
-const MAX_TOOL_CALL_ROUNDS = 10
+import type {
+  ChatCompletionMessage,
+  ChatCompletionMessageParam,
+  ChatCompletionTool,
+} from 'groq-sdk/resources/chat/completions.mjs'
 
 const classifyGroqError = (error: unknown): LLMError => {
   let code: LLMErrorCode = 'UNKNOWN'
@@ -52,82 +51,34 @@ const classifyGroqError = (error: unknown): LLMError => {
     code = 'CONNECTION_ERROR'
     message = 'Could not connect to the LLM provider.'
   } else if (error instanceof APIError) {
-    code = 'UNKNOWN'
     message = `LLM provider returned an unexpected error (HTTP ${error.status}).`
   }
 
   return new LLMError(code, message, error)
 }
 
-export const generateResponse = async (userPrompt: string): Promise<string> => {
+export const generateResponse = async (
+  messages: ChatCompletionMessageParam[],
+  tools: ChatCompletionTool[],
+): Promise<ChatCompletionMessage> => {
   try {
-    const messages: ChatCompletionMessageParam[] = [
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: userPrompt },
-    ]
+    const response = await GROQ.chat.completions.create({
+      messages,
+      model: GROQ_AI_MODEL_NAME,
+      tools,
+      tool_choice: 'auto',
+    })
 
-    let totalToolCallRounds = 0
-    while (true) {
-      const response = await GROQ.chat.completions.create({
-        messages,
-        model: GROQ_AI_MODEL_NAME,
-        tools,
-        tool_choice: 'auto',
-      })
+    const message = response.choices[0]?.message
 
-      const message = response.choices[0]?.message
-
-      if (!message) {
-        throw new LLMError(
-          'EMPTY_RESPONSE',
-          'The model returned an empty response.',
-        )
-      }
-
-      const toolCalls = message.tool_calls
-
-      // No tool calls: the assistant has produced its final response.
-      if (!toolCalls?.length) {
-        if (!message.content) {
-          throw new LLMError(
-            'EMPTY_RESPONSE',
-            'The model returned an empty response.',
-          )
-        }
-
-        return message.content
-      }
-
-      if (totalToolCallRounds >= MAX_TOOL_CALL_ROUNDS) {
-        throw new Error("Maximum tool-call rounds reached. Stopping further tool execution.")
-      }
-
-      // Preserve the assistant's tool-call request in conversation history.
-      messages.push(message)
-
-      // Execute each requested tool and append its result.
-      for (const toolCall of toolCalls) {
-        let toolCallResult: string
-
-        try {
-          toolCallResult = await executeToolCall(toolCall)
-        } catch (error) {
-          toolCallResult =
-            error instanceof Error
-              ? `Tool execution failed: ${error.message}`
-              : 'Tool execution failed due to an unknown error.'
-        }
-
-        messages.push({
-          role: 'tool',
-          tool_call_id: toolCall.id,
-          content: toolCallResult,
-        })
-      }
-
-      // Continue so Groq can process the tool results.
-      totalToolCallRounds++
+    if (!message) {
+      throw new LLMError(
+        'EMPTY_RESPONSE',
+        'The model returned an empty response.',
+      )
     }
+
+    return message
   } catch (error) {
     if (error instanceof LLMError) {
       throw error

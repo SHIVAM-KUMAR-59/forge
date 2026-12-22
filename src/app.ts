@@ -3,7 +3,7 @@ import { ReadInput } from './cli/input.js'
 import { displayAppInfo, displayCtrlCMessage, displayErrorMessage, displayNormalMessage } from './cli/ui.js'
 import { validateEnvironment } from './config/env.js'
 import { LLMError } from './errors/llm.errors.js'
-import { generateResponse } from './services/llm.service.js'
+import { runAgent } from './agents/agent.js'
 
 export const start = async () => {
   validateEnvironment()
@@ -41,7 +41,7 @@ export const start = async () => {
       } else {
 
         try {
-          const response = await generateResponse(input)
+          const response = await runAgent(input)
           displayNormalMessage(response)
           console.log()
         } catch (err) {
