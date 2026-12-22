@@ -1,7 +1,8 @@
 import { handleCommands } from './cli/commands.js'
 import { ReadInput } from './cli/input.js'
-import { displayAppInfo, displayCtrlCMessage } from './cli/ui.js'
+import { displayAppInfo, displayCtrlCMessage, displayErrorMessage, displayNormalMessage } from './cli/ui.js'
 import { validateEnvironment } from './config/env.js'
+import { generateResponse } from './services/llm.service.js'
 
 export const start = async () => {
   validateEnvironment()
@@ -41,8 +42,14 @@ export const start = async () => {
           break
         }
       } else {
-        console.log('Input is normal text:', input)
-        console.log()
+
+        try {
+          const response = await generateResponse(input)
+          displayNormalMessage(response)
+          console.log()
+        } catch (err) {
+          displayErrorMessage(err instanceof Error ? err : new Error(String(err)))
+        }
       }
     }
   } finally {
