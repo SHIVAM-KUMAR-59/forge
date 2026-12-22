@@ -2,6 +2,7 @@ import { handleCommands } from './cli/commands.js'
 import { ReadInput } from './cli/input.js'
 import { displayAppInfo, displayCtrlCMessage, displayErrorMessage, displayNormalMessage } from './cli/ui.js'
 import { validateEnvironment } from './config/env.js'
+import { LLMError } from './errors/llm.errors.js'
 import { generateResponse } from './services/llm.service.js'
 
 export const start = async () => {
@@ -10,10 +11,6 @@ export const start = async () => {
 
   let running = true
   const readInput = new ReadInput()
-
-  if (readInput === null) {
-    running = false
-  }
 
   process.once('SIGINT', () => {
     displayCtrlCMessage()
@@ -48,7 +45,13 @@ export const start = async () => {
           displayNormalMessage(response)
           console.log()
         } catch (err) {
-          displayErrorMessage(err instanceof Error ? err : new Error(String(err)))
+          if (err instanceof LLMError) {
+            displayErrorMessage(err)
+            console.log()
+          } else {
+            displayErrorMessage(err instanceof Error ? err : new Error(String(err)))
+            console.log()
+          }
         }
       }
     }
