@@ -18,6 +18,8 @@ import { tools } from '../tools/registry.js'
 import { executeToolCall } from '../tools/executor.js'
 import type { ChatCompletionMessageParam } from 'groq-sdk/resources/chat/completions.mjs'
 
+const MAX_TOOL_CALL_ROUNDS = 10
+
 const classifyGroqError = (error: unknown): LLMError => {
   let code: LLMErrorCode = 'UNKNOWN'
   let message = 'An unexpected LLM error occurred.'
@@ -64,6 +66,7 @@ export const generateResponse = async (userPrompt: string): Promise<string> => {
       { role: 'user', content: userPrompt },
     ]
 
+    let totalToolCallRounds = 0
     while (true) {
       const response = await GROQ.chat.completions.create({
         messages,
@@ -95,12 +98,25 @@ export const generateResponse = async (userPrompt: string): Promise<string> => {
         return message.content
       }
 
+      if (totalToolCallRounds >= MAX_TOOL_CALL_ROUNDS) {
+        throw new Error("Maximum tool-call rounds reached. Stopping further tool execution.")
+      }
+
       // Preserve the assistant's tool-call request in conversation history.
       messages.push(message)
 
       // Execute each requested tool and append its result.
       for (const toolCall of toolCalls) {
-        const toolCallResult = await executeToolCall(toolCall)
+        let toolCallResult: string
+
+        try {
+          toolCallResult = await executeToolCall(toolCall)
+        } catch (error) {
+          toolCallResult =
+            error instanceof Error
+              ? `Tool execution failed: ${error.message}`
+              : 'Tool execution failed due to an unknown error.'
+        }
 
         messages.push({
           role: 'tool',
@@ -110,6 +126,7 @@ export const generateResponse = async (userPrompt: string): Promise<string> => {
       }
 
       // Continue so Groq can process the tool results.
+      totalToolCallRounds++
     }
   } catch (error) {
     if (error instanceof LLMError) {
