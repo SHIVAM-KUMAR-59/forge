@@ -14,6 +14,7 @@ import {
   InternalServerError,
 } from 'groq-sdk'
 import { LLMError, type LLMErrorCode } from '../errors/llm.errors.js'
+import { tools } from '../tools/registry.js'
 
 const classifyGroqError = (error: unknown): LLMError => {
   let code: LLMErrorCode = 'UNKNOWN'
@@ -62,9 +63,17 @@ export const generateResponse = async (userPrompt: string): Promise<string> => {
         { role: 'user', content: userPrompt },
       ],
       model: GROQ_AI_MODEL_NAME,
+      tools: tools,
+      tool_choice: 'auto',
     })
 
     const content = response.choices[0]?.message?.content
+    const toolCalls = response.choices[0]?.message?.tool_calls
+
+    if (toolCalls?.length) {
+      console.log(toolCalls)
+      return 'Tool call received.'
+    }
 
     if (!content) {
       throw new LLMError(
