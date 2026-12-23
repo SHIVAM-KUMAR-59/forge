@@ -1,25 +1,27 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { resolve, isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { getCurrentRepositoryRoot } from '../repository/context.js'
 
 const execFileAsync = promisify(execFile)
 
 const DEFAULT_TIMEOUT = 30_000
 const MAX_BUFFER = 1024 * 1024
+const MAX_STDOUT_LENGTH = 10 * 1024
+const MAX_STDERR_LENGTH = 5 * 1024
 
 export const runCommandDefinition = {
   type: 'function' as const,
   function: {
     name: 'run_command',
     description:
-      'Execute a terminal command inside the current repository and return its output and exit code.',
+      'Execute a terminal command inside the current repository and return stdout, stderr, and exit code.',
     parameters: {
       type: 'object',
       properties: {
         command: {
           type: 'string',
-          description: 'Executable name, e.g. pnpm, git, or node.',
+          description: 'Executable name, such as pnpm, git, or node.',
         },
         args: {
           type: 'array',
@@ -37,6 +39,22 @@ type RunCommandResult = {
   stdout: string
   stderr: string
   exitCode: number
+  stdoutTruncated: boolean
+  stderrTruncated: boolean
+}
+
+const truncateOutput = (
+  output: string,
+  maxLength: number,
+): { output: string; truncated: boolean } => {
+  if (output.length <= maxLength) {
+    return { output, truncated: false }
+  }
+
+  return {
+    output: `${output.slice(0, maxLength)}\n[Output truncated]`,
+    truncated: true,
+  }
 }
 
 export const runCommandTool = async (
@@ -61,6 +79,12 @@ export const runCommandTool = async (
     throw new Error('Command arguments must be an array of strings.')
   }
 
+  let rawOutput: {
+    stdout: string
+    stderr: string
+    exitCode: number
+  }
+
   try {
     const result = await execFileAsync(command, args, {
       cwd: resolve(repositoryRoot),
@@ -71,37 +95,50 @@ export const runCommandTool = async (
       shell: false,
     })
 
-    const output: RunCommandResult = {
+    rawOutput = {
       stdout: result.stdout,
       stderr: result.stderr,
       exitCode: 0,
     }
-
-    return JSON.stringify(output, null, 2)
   } catch (error) {
     const executionError = error as Error & {
       stdout?: string
       stderr?: string
       code?: number | string
       killed?: boolean
-      signal?: string
     }
 
-    const exitCode =
-      typeof executionError.code === 'number'
-        ? executionError.code
-        : 1
-
-    const output: RunCommandResult = {
+    rawOutput = {
       stdout: executionError.stdout ?? '',
       stderr: executionError.stderr ?? executionError.message,
-      exitCode,
+      exitCode:
+        typeof executionError.code === 'number'
+          ? executionError.code
+          : 1,
     }
 
     if (executionError.killed) {
-      output.stderr += '\nCommand execution timed out.'
+      rawOutput.stderr += '\nCommand execution timed out.'
     }
-
-    return JSON.stringify(output, null, 2)
   }
+
+  const stdout = truncateOutput(
+    rawOutput.stdout,
+    MAX_STDOUT_LENGTH,
+  )
+
+  const stderr = truncateOutput(
+    rawOutput.stderr,
+    MAX_STDERR_LENGTH,
+  )
+
+  const output: RunCommandResult = {
+    stdout: stdout.output,
+    stderr: stderr.output,
+    exitCode: rawOutput.exitCode,
+    stdoutTruncated: stdout.truncated,
+    stderrTruncated: stderr.truncated,
+  }
+
+  return JSON.stringify(output, null, 2)
 }

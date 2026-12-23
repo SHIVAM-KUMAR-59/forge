@@ -84,7 +84,5 @@ export const listFilesTool = async (
 
   await walkDirectory(targetDirectory, '')
 
-  console.log({ path, recursive })
-
   return results.length ? results.join('\n') : 'The directory is empty.'
 }
