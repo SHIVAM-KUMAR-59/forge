@@ -1,10 +1,9 @@
-import { SYSTEM_PROMPT } from '../prompts/system.js'
 import { tools } from '../tools/registry.js'
 import { executeToolCall } from '../tools/executor.js'
 import { generateResponse } from '../services/llm.service.js'
 import { LLMError } from '../errors/llm.errors.js'
-import type { ChatCompletionMessageParam } from 'groq-sdk/resources/chat/completions.mjs'
 import type { AgentExecutionResult, AgentExecutionState } from './agent.type.js'
+import { addMessage, getMessages } from './conversation.js'
 
 const MAX_TOOL_CALL_ROUNDS = 10
 
@@ -20,10 +19,8 @@ export const runAgent = async (
     duration: 0,
   }
 
-  const messages: ChatCompletionMessageParam[] = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'user', content: userPrompt },
-  ]
+  const messages = getMessages()
+  addMessage({ role: 'user', content: userPrompt })
   try {
     while (true) {
       const message = await generateResponse(messages, tools)
@@ -32,6 +29,7 @@ export const runAgent = async (
 
       // No tool calls: the assistant has produced its final response.
       if (!toolCalls?.length) {
+        addMessage(message)
         if (!message.content) {
           throw new LLMError(
             'EMPTY_RESPONSE',
@@ -54,7 +52,7 @@ export const runAgent = async (
       agentExecutionState.totalToolCallRounds++
 
       // Preserve the assistant's tool-call request.
-      messages.push(message)
+      addMessage(message)
 
       // Execute requested tools and append their results.
       for (const toolCall of toolCalls) {
@@ -70,7 +68,7 @@ export const runAgent = async (
           agentExecutionState.errors.push(toolCallResult)
         }
 
-        messages.push({
+        addMessage({
           role: 'tool',
           tool_call_id: toolCall.id,
           content: toolCallResult,
