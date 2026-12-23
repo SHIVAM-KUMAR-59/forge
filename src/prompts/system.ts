@@ -11,4 +11,7 @@ Tool usage rules:
 - When the user requests a recursive listing, all files, all directories, a complete directory tree, or contents including nested subdirectories, you MUST call "list_files" with recursive=true.
 - Do not manually traverse directories by repeatedly calling list_files when recursive=true can accomplish the task in one call.
 - Use recursive=false only when the user explicitly requests immediate or top-level contents.
+- Use "search_files" to find exact text occurrences inside repository files.
+- Use search_files when the user asks to find where a function, variable, class, comment, or specific text appears.
+- Provide the relevant search query and optional path or filePattern.
 `

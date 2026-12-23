@@ -1,9 +1,13 @@
 import type { ChatCompletionMessageToolCall } from 'groq-sdk/resources/chat/completions.mjs'
 import { toolImplementations } from './registry.js'
+import { searchFilesTool } from './search-files.js'
 
 type ToolArguments = {
   path?: string
   recursive?: boolean
+  query?: string
+  filePattern?: string
+  caseSensitive?: boolean
 }
 
 export const executeToolCall = async (
@@ -48,6 +52,37 @@ export const executeToolCall = async (
     return await toolImplementations.list_files(
       toolArgs.path ?? '',
       toolArgs.recursive ?? false,
+    )
+  }
+
+  if (toolName === 'search_files') {
+    if (typeof toolArgs.query !== 'string' || !toolArgs.query.trim()) {
+      throw new Error('search_files requires a valid query.')
+    }
+
+    if (toolArgs.path !== undefined && typeof toolArgs.path !== 'string') {
+      throw new Error('search_files path must be a string.')
+    }
+
+    if (
+      toolArgs.filePattern !== undefined &&
+      typeof toolArgs.filePattern !== 'string'
+    ) {
+      throw new Error('search_files filePattern must be a string.')
+    }
+
+    if (
+      toolArgs.caseSensitive !== undefined &&
+      typeof toolArgs.caseSensitive !== 'boolean'
+    ) {
+      throw new Error('search_files caseSensitive must be a boolean.')
+    }
+
+    return searchFilesTool(
+      toolArgs.query,
+      toolArgs.path ?? '',
+      toolArgs.filePattern,
+      toolArgs.caseSensitive ?? false,
     )
   }
 
