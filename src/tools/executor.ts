@@ -3,6 +3,7 @@ import { toolImplementations } from './registry.js'
 import { searchFilesTool } from './search-files.js'
 import { createFileTool } from './create-file.js'
 import { editFileTool } from './edit-file.js'
+import { runCommandTool } from './run-command.js'
 
 type ToolArguments = {
   path?: string
@@ -14,6 +15,8 @@ type ToolArguments = {
   oldText?: string
   newText?: string
   replaceAll?: boolean
+  command?: string
+  args?: string[]
 }
 
 export const executeToolCall = async (
@@ -131,5 +134,19 @@ export const executeToolCall = async (
     )
   }
 
+  if (toolName === 'run_command') {
+    if (typeof toolArgs.command !== 'string' || !toolArgs.command.trim()) {
+      throw new Error('run_command requires a valid command.')
+    }
+
+    if (
+      !Array.isArray(toolArgs.args) ||
+      !toolArgs.args.every((arg) => typeof arg === 'string')
+    ) {
+      throw new Error('run_command requires an array of string arguments.')
+    }
+
+    return runCommandTool(toolArgs.command, toolArgs.args)
+  }
   return await (tool as (path: string) => Promise<string>)(toolArgs.path ?? '')
 }

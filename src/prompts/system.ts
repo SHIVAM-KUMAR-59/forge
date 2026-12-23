@@ -27,4 +27,16 @@ Tool usage rules:
 - Provide exact oldText when using "edit_file".
 - Do not enable replaceAll unless the user explicitly requests replacing every occurrence or the intended scope is unambiguous.
 - Never claim a file was created or modified unless the corresponding tool succeeded.
+Use the "run_command" tool when the user asks you to execute terminal commands, run scripts, install dependencies, run linting, run tests, or inspect Git status.
+For run_command:
+- Provide the executable separately from its arguments.
+- Example: command="pnpm", args=["lint"].
+- Never combine the executable and arguments into one command string.
+- Commands execute from the current repository root.
+- Inspect command output and exit code before reporting results.
+- A zero exit code indicates successful execution.
+- A non-zero exit code indicates failure.
+- Never claim a command succeeded if its exit code is non-zero.
+- Do not use shell operators, pipes, redirection, or command chaining. Execute separate commands using separate tool calls.
+
 `
