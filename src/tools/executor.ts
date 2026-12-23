@@ -1,6 +1,8 @@
 import type { ChatCompletionMessageToolCall } from 'groq-sdk/resources/chat/completions.mjs'
 import { toolImplementations } from './registry.js'
 import { searchFilesTool } from './search-files.js'
+import { createFileTool } from './create-file.js'
+import { editFileTool } from './edit-file.js'
 
 type ToolArguments = {
   path?: string
@@ -8,6 +10,10 @@ type ToolArguments = {
   query?: string
   filePattern?: string
   caseSensitive?: boolean
+  content?: string
+  oldText?: string
+  newText?: string
+  replaceAll?: boolean
 }
 
 export const executeToolCall = async (
@@ -86,5 +92,44 @@ export const executeToolCall = async (
     )
   }
 
-  return await tool(toolArgs.path ?? '')
+  if (toolName === 'create_file') {
+    if (typeof toolArgs.path !== 'string' || !toolArgs.path.trim()) {
+      throw new Error('create_file requires a valid path.')
+    }
+
+    if (typeof toolArgs.content !== 'string') {
+      throw new Error('create_file requires content.')
+    }
+
+    return createFileTool(toolArgs.path, toolArgs.content)
+  }
+  if (toolName === 'edit_file') {
+    if (typeof toolArgs.path !== 'string' || !toolArgs.path.trim()) {
+      throw new Error('edit_file requires a valid path.')
+    }
+
+    if (typeof toolArgs.oldText !== 'string' || !toolArgs.oldText) {
+      throw new Error('edit_file requires valid oldText.')
+    }
+
+    if (typeof toolArgs.newText !== 'string') {
+      throw new Error('edit_file requires newText.')
+    }
+
+    if (
+      toolArgs.replaceAll !== undefined &&
+      typeof toolArgs.replaceAll !== 'boolean'
+    ) {
+      throw new Error('edit_file replaceAll must be a boolean.')
+    }
+
+    return editFileTool(
+      toolArgs.path,
+      toolArgs.oldText,
+      toolArgs.newText,
+      toolArgs.replaceAll ?? false,
+    )
+  }
+
+  return await (tool as (path: string) => Promise<string>)(toolArgs.path ?? '')
 }
