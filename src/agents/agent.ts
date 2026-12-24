@@ -3,7 +3,8 @@ import { executeToolCall } from '../tools/executor.js'
 import { generateResponse } from '../services/llm.service.js'
 import { LLMError } from '../errors/llm.errors.js'
 import type { AgentExecutionResult, AgentExecutionState } from './agent.type.js'
-import { addMessage, getMessages } from './conversation.js'
+import { addMessage } from './conversation.js'
+import { buildContext } from './context.js'
 
 const MAX_TOOL_CALL_ROUNDS = 10
 
@@ -19,7 +20,7 @@ export const runAgent = async (
     duration: 0,
   }
 
-  const messages = getMessages()
+  const messages = buildContext()
   addMessage({ role: 'user', content: userPrompt })
   try {
     while (true) {
