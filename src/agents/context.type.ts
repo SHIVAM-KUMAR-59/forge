@@ -7,3 +7,13 @@ export const CONTEXT_TOKEN_BUDGET = {
   files: 6_000,
   reserved: 2_768,
 } as const
+
+export type FilePriority = 1 | 2 | 3 | 4 | 5
+
+export interface SelectedFile {
+  path: string
+  priority: FilePriority
+  reason: string
+  estimatedTokens: number
+  content: string
+}
