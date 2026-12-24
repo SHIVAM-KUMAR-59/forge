@@ -24,6 +24,13 @@ export const runAgent = async (
   try {
     while (true) {
       const message = await generateResponse(messages, tools)
+      console.log(
+        'Tool calls:',
+        message.tool_calls?.map((call) => ({
+          name: call.function.name,
+          arguments: call.function.arguments,
+        })),
+      )
 
       const toolCalls = message.tool_calls
 
@@ -66,6 +73,7 @@ export const runAgent = async (
               ? `Tool execution failed: ${error.message}`
               : 'Tool execution failed due to an unknown error.'
           agentExecutionState.errors.push(toolCallResult)
+          console.log('Tool error:', toolCallResult)
         }
 
         addMessage({
