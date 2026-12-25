@@ -8,6 +8,9 @@ export type AgentExecutionState = {
   status: AgentExecutionStatus
   totalToolCallRounds: number
   totalToolCalls: number
+  totalLLMRequests: number
+  estimatedTokens: number
+  providerTokens: number | null
   errors: string[]
   duration: number
 }

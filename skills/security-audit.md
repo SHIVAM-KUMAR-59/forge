@@ -1,0 +1,1 @@
+Inspect trust boundaries, path handling, command execution, permissions, secret exposure, and error handling. Explain concrete impact and remediation, ordered by severity. Verify whether safeguards cover symlinks and malformed external inputs.

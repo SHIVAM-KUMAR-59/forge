@@ -9,6 +9,15 @@ const DEFAULT_TIMEOUT = 30_000
 const MAX_BUFFER = 1024 * 1024
 const MAX_STDOUT_LENGTH = 10 * 1024
 const MAX_STDERR_LENGTH = 5 * 1024
+const commandEnvironment = (): NodeJS.ProcessEnv => Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !/(?:API[_-]?KEY|TOKEN|PASSWORD|SECRET|CREDENTIAL|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)/i.test(key)),
+)
+let permissionCheck: ((command: string, args: string[]) => Promise<boolean>) | null = null
+export const setCommandPermissionCheck = (check: ((command: string, args: string[]) => Promise<boolean>) | null): void => { permissionCheck = check }
+const needsApproval = (command: string, args: string[]): boolean => {
+  const text = [command, ...args].join(' ').toLowerCase()
+  return /^(rm|rmdir|unlink|shred|mkfs|dd|sudo|mv|cp|truncate|chmod|chown)$/.test(command.toLowerCase()) || /\bgit\s+(reset|clean|checkout\s+--|restore\s+--worktree)|\bfind\b.*(?:-delete|-exec\s+rm)|\b(pnpm|npm|yarn)\s+(install|add|remove|uninstall)\b/.test(text)
+}
 
 export const runCommandDefinition = {
   type: 'function' as const,
@@ -78,6 +87,12 @@ export const runCommandTool = async (
   if (!Array.isArray(args) || !args.every((arg) => typeof arg === 'string')) {
     throw new Error('Command arguments must be an array of strings.')
   }
+  if (args.some(arg => /(?:^|[^a-z0-9])(?:\.env(?:\.[^\s/\\]*)?|\.aws|\.ssh|\.npmrc|\.pypirc|credentials?(?:\.[^\s/\\]*)?|secrets?(?:\.[^\s/\\]*)?|token\.json|service-account\.json|id_(?:rsa|ed25519)|[^\s/\\]*\.(?:pem|key|p12|pfx))(?:$|[^a-z0-9])/i.test(arg))) {
+    throw new Error('Access denied: commands may not target protected credential paths.')
+  }
+  if (needsApproval(command, args) && (!permissionCheck || !(await permissionCheck(command, args)))) {
+    throw new Error('Permission denied: this command requires explicit user approval.')
+  }
 
   let rawOutput: {
     stdout: string
@@ -91,6 +106,7 @@ export const runCommandTool = async (
       encoding: 'utf-8',
       timeout: DEFAULT_TIMEOUT,
       maxBuffer: MAX_BUFFER,
+      env: commandEnvironment(),
       windowsHide: true,
       shell: false,
     })

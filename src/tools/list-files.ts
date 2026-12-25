@@ -1,6 +1,7 @@
-import { readdir } from 'node:fs/promises'
+import { readdir, realpath } from 'node:fs/promises'
 import { resolve, relative, isAbsolute, sep } from 'node:path'
 import { getCurrentRepositoryRoot } from '../repository/context.js'
+import { isSensitiveRepositoryPath, resolveRepositoryPath } from './path-guard.js'
 
 export const listFilesDefinition = {
   type: 'function',
@@ -33,13 +34,14 @@ export const listFilesTool = async (
   path = '',
   recursive = false,
 ): Promise<string> => {
-  const repositoryRoot = getCurrentRepositoryRoot()
+  const configuredRoot = getCurrentRepositoryRoot()
 
-  if (!repositoryRoot) {
+  if (!configuredRoot) {
     throw new Error('Repository root is not configured.')
   }
 
-  const targetDirectory = resolve(repositoryRoot, path)
+  const repositoryRoot = await realpath(configuredRoot)
+  const targetDirectory = await resolveRepositoryPath(path, false, configuredRoot)
   const relativePath = relative(repositoryRoot, targetDirectory)
 
   // Prevent access outside the repository root.
@@ -62,6 +64,8 @@ export const listFilesTool = async (
     })
 
     for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue
+      if (isSensitiveRepositoryPath(entry.name)) continue
       if (entry.isDirectory() && EXCLUDED_DIRECTORIES.includes(entry.name)) {
         continue
       }

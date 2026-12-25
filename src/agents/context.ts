@@ -16,23 +16,27 @@ import { listFilesTool } from '../tools/list-files.js'
 import { readFileTool } from '../tools/read-file.js'
 import { tools } from '../tools/registry.js'
 
-import { MAX_CONTEXT_TOKENS } from './context.type.js'
+import { CONTEXT_TOKEN_BUDGET, MAX_CONTEXT_TOKENS } from './context.type.js'
 import { ContextLimitError } from '../errors/context.errors.js'
+import { addMessage, replaceMessages } from './conversation.js'
+import { resolveDependencies } from './dependency-resolver.js'
+import { activateSkills, loadSkillInstructions } from './skills.js'
 
 export const buildContext = async (
   userPrompt: string,
 ): Promise<ChatCompletionMessageParam[]> => {
-  const messages = [...getMessages()]
-
-  messages.push({
+  const history = getMessages()
+  const userMessage: ChatCompletionMessageParam = {
     role: 'user',
     content: userPrompt,
-  })
+  }
+  addMessage(userMessage)
+  const messages = [...getMessages()]
 
   const repositoryRoot = getCurrentRepositoryRoot()
 
   if (repositoryRoot) {
-    messages.splice(1, 0, {
+    messages.unshift({
       role: 'system',
       content: `Repository context:
 - Current repository root: ${repositoryRoot}
@@ -57,8 +61,13 @@ export const buildContext = async (
       )
 
       // Read only relevant files.
+      const pathsToRead = new Set(relevantPaths)
+      for (const path of relevantPaths) {
+        const content = await readFileTool(path).catch(() => '')
+        for (const dependency of resolveDependencies(path, content, candidatePaths)) pathsToRead.add(dependency)
+      }
       const candidates = await Promise.all(
-        relevantPaths.map(async (path) => {
+        [...pathsToRead].map(async (path) => {
           try {
             const content = await readFileTool(path)
 
@@ -89,22 +98,43 @@ ${file.content}`,
           )
           .join('\n\n---\n\n')
 
-        messages.splice(2, 0, {
-          role: 'system',
-          content: `Relevant repository files:\n\n${fileContext}`,
-        })
+        messages.unshift({ role: 'system', content: `Relevant repository files:\n\n${fileContext}` })
       }
     } catch (error) {
-      console.error('File context selection failed:', error)
+      messages.unshift({ role: 'system', content: `Repository context could not be fully loaded: ${error instanceof Error ? error.message : String(error)}` })
     }
+  }
+
+  const skillText = await loadSkillInstructions(await activateSkills(userPrompt))
+  if (skillText) messages.unshift({ role: 'system', content: `Activated skills:\n${skillText}` })
+
+  // Bound stale history while retaining the current prompt and recent complete turns.
+  const budget = CONTEXT_TOKEN_BUDGET.conversation
+  let historyTokens = estimateMessageTokens(messages)
+  if (historyTokens > budget) {
+    const systemMessages = messages.filter(m => m.role === 'system')
+    const conversational = messages.filter(m => m.role !== 'system')
+    const retained: ChatCompletionMessageParam[] = []
+    let used = 0
+    for (const item of conversational.slice().reverse()) {
+      const size = estimateMessageTokens([item])
+      if (retained.length && used + size > budget * 0.65) break
+      retained.unshift(item); used += size
+    }
+    const dropped = conversational.slice(0, conversational.length - retained.length)
+    const summary = dropped.filter(m => m.role === 'user' || m.role === 'assistant').map(m => `${m.role}: ${typeof m.content === 'string' ? m.content.slice(0, 500) : '[tool interaction]'}`).join('\n')
+    const earlierSummaries = history.filter(m => m.role === 'system' && typeof m.content === 'string' && m.content.startsWith('Earlier conversation summary'))
+    const compacted: ChatCompletionMessageParam[] = [...systemMessages]
+    const summaryMessage: ChatCompletionMessageParam | null = summary ? { role: 'system', content: `Earlier conversation summary (compressed once; preserve as context):\n${summary.slice(-5000)}` } : null
+    if (summaryMessage) compacted.push(summaryMessage)
+    compacted.push(...retained)
+    replaceMessages([history[0]!, ...earlierSummaries, ...(summaryMessage ? [summaryMessage] : []), ...retained])
+    messages.splice(0, messages.length, ...compacted)
+    historyTokens = estimateMessageTokens(messages)
   }
 
   const estimatedTokens =
     estimateMessageTokens(messages) + estimateToolTokens(tools)
-
-  console.log(
-    `Context usage: ${estimatedTokens}/${MAX_CONTEXT_TOKENS} tokens`,
-  )
 
   if (estimatedTokens > MAX_CONTEXT_TOKENS) {
     throw new ContextLimitError(

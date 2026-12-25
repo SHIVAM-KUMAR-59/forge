@@ -1,0 +1,1 @@
+Reproduce the failure from the supplied symptoms or test output. Trace the failing path, identify the root cause, make the smallest correct fix, and run a focused verification. Distinguish confirmed causes from hypotheses.

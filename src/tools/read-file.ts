@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { resolveRepositoryPath } from './path-guard.js'
+import { getCurrentRepositoryRoot } from '../repository/context.js'
 
 export const readFileDefinition = {
   type: 'function',
@@ -18,6 +20,8 @@ export const readFileDefinition = {
   },
 }
 
-export const readFileTool = (path: string): Promise<string> => {
-  return readFile(path, 'utf-8')
+export const readFileTool = async (path: string): Promise<string> => {
+  const root = getCurrentRepositoryRoot()
+  const safePath = await resolveRepositoryPath(path, false, root ?? undefined)
+  return readFile(safePath, 'utf-8')
 }

@@ -1,6 +1,7 @@
 import { writeFile, realpath } from 'node:fs/promises'
 import { resolve, relative, dirname, basename, isAbsolute, sep } from 'node:path'
 import { getCurrentRepositoryRoot } from '../repository/context.js'
+import { resolveRepositoryPath } from './path-guard.js'
 
 export const createFileDefinition = {
   type: 'function',
@@ -40,7 +41,7 @@ export const createFileTool = async (
   }
 
   const root = await realpath(repositoryRoot)
-  const targetPath = resolve(root, path)
+  const targetPath = await resolveRepositoryPath(path, true)
   const parentPath = await realpath(dirname(targetPath))
 
   const relativePath = relative(root, targetPath)

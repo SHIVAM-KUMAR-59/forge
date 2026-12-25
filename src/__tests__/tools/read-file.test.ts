@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileTool } from '../../tools/read-file.js'
+import { setRepositoryRoot } from '../../repository/context.js'
 
 describe('readFileTool', () => {
   let testDirectory: string
@@ -12,12 +13,14 @@ describe('readFileTool', () => {
   beforeEach(async () => {
     testDirectory = await mkdtemp(join(tmpdir(), 'forge-read-test-'))
     testFile = join(testDirectory, 'example.ts')
+    setRepositoryRoot(testDirectory)
 
     await writeFile(testFile, 'export const example = 100;', 'utf-8')
   })
 
   afterEach(async () => {
     await rm(testDirectory, { recursive: true, force: true })
+    setRepositoryRoot(null)
   })
 
   it('should read file contents successfully', async () => {

@@ -94,6 +94,12 @@ describe('searchFilesTool', () => {
     expect(result).toContain('No matches')
   })
 
+  it('does not search credential files during recursive traversal', async () => {
+    await writeFile(join(testDirectory, '.env'), 'UNIQUE_SECRET_MARKER')
+    const result = await searchFilesTool('UNIQUE_SECRET_MARKER')
+    expect(result).toContain('No matches')
+  })
+
   it('should reject paths outside the repository', async () => {
     await expect(
       searchFilesTool('anything', '../outside'),

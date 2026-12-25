@@ -1,6 +1,7 @@
 import { readFile, writeFile, realpath, stat } from 'node:fs/promises'
-import { resolve, relative, isAbsolute, sep } from 'node:path'
+import { relative, isAbsolute, sep } from 'node:path'
 import { getCurrentRepositoryRoot } from '../repository/context.js'
+import { resolveRepositoryPath } from './path-guard.js'
 
 export const editFileDefinition = {
   type: 'function',
@@ -55,7 +56,7 @@ export const editFileTool = async (
   }
 
   const root = await realpath(repositoryRoot)
-  const targetPath = await realpath(resolve(root, path))
+  const targetPath = await resolveRepositoryPath(path)
   const relativePath = relative(root, targetPath)
 
   if (

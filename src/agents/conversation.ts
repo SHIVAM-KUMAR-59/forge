@@ -9,11 +9,15 @@ let messages: ChatCompletionMessageParam[] = [
 ]
 
 export const getMessages = (): ChatCompletionMessageParam[] => {
-  return messages
+  return [...messages]
 }
 
 export const addMessage = (message: ChatCompletionMessageParam): void => {
   messages.push(message)
+}
+
+export const replaceMessages = (next: ChatCompletionMessageParam[]): void => {
+  messages = [...next]
 }
 
 export const resetConversation = (): void => {

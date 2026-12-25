@@ -19,6 +19,9 @@ import type {
   ChatCompletionTool,
 } from 'groq-sdk/resources/chat/completions.mjs'
 
+const providerUsage = new WeakMap<object, number>()
+export const getProviderTokenUsage = (message: ChatCompletionMessage): number | null => providerUsage.get(message) ?? null
+
 const classifyGroqError = (error: unknown): LLMError => {
   let code: LLMErrorCode = 'UNKNOWN'
   let message = 'An unexpected LLM error occurred.'
@@ -77,6 +80,9 @@ export const generateResponse = async (
         'The model returned an empty response.',
       )
     }
+
+    const totalTokens = response.usage?.total_tokens
+    if (typeof totalTokens === 'number' && Number.isFinite(totalTokens)) providerUsage.set(message, totalTokens)
 
     return message
   } catch (error) {

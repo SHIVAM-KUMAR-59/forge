@@ -24,6 +24,11 @@ export class ReadInput {
     }
   }
 
+  confirm = async (question: string): Promise<boolean> => {
+    const answer = await this.rl.question(`${question} [y/N] `)
+    return /^y(es)?$/i.test(answer.trim())
+  }
+
   closeInput = () => {
     this.rl.close()
   }

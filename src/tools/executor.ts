@@ -33,10 +33,21 @@ export const executeToolCall = async (
   let toolArgs: ToolArguments
 
   try {
-    toolArgs = JSON.parse(toolCall.function?.arguments) as ToolArguments
+    const parsed: unknown = JSON.parse(toolCall.function?.arguments)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('arguments must be a JSON object')
+    toolArgs = parsed as ToolArguments
   } catch {
     throw new Error(`Invalid JSON arguments for tool: ${toolName}`)
   }
+
+  const allowedKeys: Record<string, string[]> = {
+    read_file: ['path'], list_files: ['path', 'recursive'],
+    search_files: ['query', 'path', 'filePattern', 'caseSensitive'],
+    create_file: ['path', 'content'], edit_file: ['path', 'oldText', 'newText', 'replaceAll'],
+    run_command: ['command', 'args'],
+  }
+  const invalidKey = Object.keys(toolArgs).find(key => !allowedKeys[toolName]?.includes(key))
+  if (invalidKey) throw new Error(`Unexpected argument "${invalidKey}" for tool: ${toolName}`)
 
   if (toolName === 'read_file') {
     if (typeof toolArgs.path !== 'string' || !toolArgs.path.trim()) {

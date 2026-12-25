@@ -1,9 +1,12 @@
 import { resetConversation } from '../agents/conversation.js'
+import { discoverSkills } from '../agents/skills.js'
+import { loadCheckpoint } from '../agents/checkpoints.js'
 import {
   displayExitMessage,
   displayMutedMessage,
   displayNormalMessage,
   displayPrimaryMessage,
+  displayWarningMessage,
 } from './ui.js'
 
 const commandList = [
@@ -23,9 +26,12 @@ const commandList = [
     name: '/help',
     description: 'Displays all the available commands.',
   },
+  { name: '/skills', description: 'Lists available Forge skills.' },
+  { name: '/checkpoint', description: 'Shows the saved execution checkpoint.' },
+  { name: '/resume', description: 'Displays pending work from the saved checkpoint.' },
 ]
 
-export const handleCommands = (command: string): string => {
+export const handleCommands = async (command: string): Promise<string> => {
   switch (command) {
     case '/version':
       return versionCommand()
@@ -35,6 +41,28 @@ export const handleCommands = (command: string): string => {
       return exitCommand()
     case '/reset':
       return resetCommand()
+    case '/skills':
+      displayNormalMessage(`Available skills: ${(await discoverSkills()).join(', ')}`)
+      return 'continue'
+    case '/checkpoint':
+    case '/resume': {
+      let checkpoint
+      try {
+        checkpoint = await loadCheckpoint()
+      } catch (error) {
+        displayWarningMessage(`Checkpoint could not be loaded safely: ${error instanceof Error ? error.message : 'invalid checkpoint data'}`)
+        return 'continue'
+      }
+      if (!checkpoint) displayNormalMessage('No saved execution checkpoint found.')
+      else {
+        displayNormalMessage(`Checkpoint updated ${checkpoint.updatedAt}:`)
+        for (const task of checkpoint.plan.tasks) displayMutedMessage(`${task.status}: ${task.description}${task.error ? ` — ${task.error}` : ''}`)
+        displayMutedMessage(`Previously completed operations: ${checkpoint.completedOperations.join(', ') || 'none'}`)
+        displayMutedMessage(`Previously failed operations: ${checkpoint.failedOperations.join(', ') || 'none'}`)
+        if (command === '/resume') displayWarningMessage('Forge will not replay logged operations automatically. Verify any running task before asking Forge to continue from the pending work.')
+      }
+      return 'continue'
+    }
     default:
       return unknownCommand()
   }

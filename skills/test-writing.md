@@ -1,0 +1,1 @@
+Add focused, deterministic tests for expected behavior and important failure cases. Use the project's existing test framework and conventions. Preserve existing coverage and avoid network or real provider calls in unit tests.

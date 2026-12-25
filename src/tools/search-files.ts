@@ -1,5 +1,5 @@
 
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, realpath } from 'node:fs/promises'
 import {
   resolve,
   relative,
@@ -8,6 +8,7 @@ import {
   basename,
 } from 'node:path'
 import { getCurrentRepositoryRoot } from '../repository/context.js'
+import { isSensitiveRepositoryPath, resolveRepositoryPath } from './path-guard.js'
 
 export const searchFilesDefinition = {
   type: 'function',
@@ -63,9 +64,9 @@ export const searchFilesTool = async (
   filePattern?: string,
   caseSensitive = false,
 ): Promise<string> => {
-  const repositoryRoot = getCurrentRepositoryRoot()
+  const configuredRoot = getCurrentRepositoryRoot()
 
-  if (!repositoryRoot) {
+  if (!configuredRoot) {
     throw new Error('Repository root is not configured.')
   }
 
@@ -73,7 +74,8 @@ export const searchFilesTool = async (
     throw new Error('Search query cannot be empty.')
   }
 
-  const targetPath = resolve(repositoryRoot, path)
+  const repositoryRoot = await realpath(configuredRoot)
+  const targetPath = await resolveRepositoryPath(path, false, configuredRoot)
   const relativeTargetPath = relative(repositoryRoot, targetPath)
 
   if (
@@ -119,6 +121,8 @@ export const searchFilesTool = async (
     })
 
     for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue
+      if (isSensitiveRepositoryPath(entry.name)) continue
       if (
         entry.isDirectory() &&
         EXCLUDED_DIRECTORIES.includes(entry.name)
