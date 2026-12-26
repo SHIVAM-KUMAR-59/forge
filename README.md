@@ -1,3 +1,4 @@
+![Sample](./Screenshot.png)
 # Forge
 
 Forge is a local, terminal-based AI coding agent for Git repositories. It helps developers inspect, change, and reason about a codebase through a conversational CLI backed by Groq chat completions and a small set of explicit repository tools.
